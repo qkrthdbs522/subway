@@ -10,7 +10,7 @@ import streamlit as st
 dotenv.load_dotenv()
 인증키 = os.getenv("seoulkey")
 
-plt.rcParams["font.family"] = "Malgun Gothic"
+plt.rcParams["font.family"] = "NanumGothic"
 plt.rcParams["axes.unicode_minus"] = False
 
 st.set_page_config(page_title="서울 지하철 승하차 분석", layout="wide")
