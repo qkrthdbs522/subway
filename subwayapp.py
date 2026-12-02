@@ -56,7 +56,6 @@ with st.expander("프로젝트 설명서 보기 (클릭해 보세요)"):
 with st.sidebar:
     st.header("🔍 분석 조건 설정")
     
-    # Secrets에서 기본 API 키 불러오기 (없으면 직접 입력 가능)
     default_key = st.secrets.get("seoulkey", "")
     api_key = st.text_input("서울 열린데이터광장 인증키", value=default_key, type="password")
     
@@ -142,13 +141,11 @@ if analysis_type == "(1) 역명 호선명 승하차":
         fig, ax1 = plt.subplots(figsize=(14, 7))
         x = np.arange(len(top10))
 
-        # 막대그래프: 총승객수
         bars = ax1.bar(x, top10["총승객수"], width=0.6, color="skyblue", label="총승객수")
         ax1.set_ylabel("총승객수 (명)")
         ax1.set_ylim(0, top10["총승객수"].max() * 1.15)
         ax1.yaxis.grid(True, linestyle="--", alpha=0.7)
 
-        # 이중축 선그래프: 승차/하차 추이
         ax2 = ax1.twinx()
         line1 = ax2.plot(x, top10["GTON_TNOPE"], marker="o", color="darkorange", linewidth=2, label="승차총승객수")
         line2 = ax2.plot(x, top10["GTOFF_TNOPE"], marker="s", color="blue", linewidth=2, label="하차총승객수")
@@ -159,7 +156,6 @@ if analysis_type == "(1) 역명 호선명 승하차":
         ax1.set_xticklabels(top10["역명(호선명)"], rotation=45, ha="right")
         ax1.set_title(f"[{selected_date.strftime('%Y년 %m월 %d일')}] 역명(호선명) 기준 상위 10개 항목 승하차 현황")
 
-        # 범례 통합
         handles1, labels1 = ax1.get_legend_handles_labels()
         handles2, labels2 = ax2.get_legend_handles_labels()
         ax1.legend(handles1 + handles2, labels1 + labels2, loc="upper right")
@@ -204,33 +200,36 @@ else:
         rows_time = data_time["CardSubwayTime"]["row"]
         df_time = pd.DataFrame(rows_time)
 
-        # 역명 목록 추출 및 사이드바 선택 추가
-        station_list = sorted(df_time["SBWY_STNS_NM"].unique())
+        # CardSubwayTime의 역명 컬럼(SUB_STA_NM 또는 SBWY_STNS_NM 자동 호환)
+        station_col = "SUB_STA_NM" if "SUB_STA_NM" in df_time.columns else "SBWY_STNS_NM"
+        station_list = sorted(df_time[station_col].dropna().unique())
+        
         with st.sidebar:
             selected_station = st.selectbox("분석할 역명을 선택하세요", station_list)
 
         st.markdown(f"### 🕒 사용 년월 : {use_ym[:4]}년 {use_ym[4:]}월 | 선택 역명 : {selected_station}")
         st.divider()
 
-        station_df = df_time[df_time["SBWY_STNS_NM"] == selected_station].copy()
+        station_df = df_time[df_time[station_col] == selected_station].copy()
 
-        # 오전 5시(05시) ~ 오후 11시(23시) 승하차 합산 계산
-        hours = [f"{h:02d}" for h in range(5, 24)]
+        # 오전 5시(05시) ~ 오후 11시(23시) 승하차 합산 계산 (API 컬럼명 양식 자동 호환)
         hourly_totals = []
+        for h in range(5, 24):
+            on_candidates = [f"HR_{h}_GET_ON_NOPE", f"HR_{h:02d}_GET_ON_TNOPE", f"HR_{h:02d}_GET_ON_NOPE"]
+            off_candidates = [f"HR_{h}_GET_OFF_NOPE", f"HR_{h:02d}_GET_OFF_TNOPE", f"HR_{h:02d}_GET_OFF_NOPE"]
 
-        for h in hours:
-            on_col = f"HR_{h}_GET_ON_TNOPE"
-            off_col = f"HR_{h}_GET_OFF_TNOPE"
-            on_val = pd.to_numeric(station_df[on_col], errors="coerce").sum() if on_col in station_df.columns else 0
-            off_val = pd.to_numeric(station_df[off_col], errors="coerce").sum() if off_col in station_df.columns else 0
+            on_col = next((c for c in on_candidates if c in station_df.columns), None)
+            off_col = next((c for c in off_candidates if c in station_df.columns), None)
+
+            on_val = pd.to_numeric(station_df[on_col], errors="coerce").sum() if on_col else 0
+            off_val = pd.to_numeric(station_df[off_col], errors="coerce").sum() if off_col else 0
             hourly_totals.append(on_val + off_val)
 
         result_df = pd.DataFrame({
-            "시간대": [f"{h}시" for h in hours],
+            "시간대": [f"{h:02d}시" for h in range(5, 24)],
             "총승객수": hourly_totals
         })
 
-        # 주요 지표 요약
         max_row = result_df.loc[result_df["총승객수"].idxmax()]
         col1, col2, col3 = st.columns(3)
         col1.metric("월간 총승객수 (05~23시)", f"{result_df['총승객수'].sum():,.0f} 명")
@@ -257,8 +256,7 @@ else:
                 f"{height:,.0f}",
                 ha="center",
                 va="bottom",
-                fontsize=8,
-                rotation=0
+                fontsize=8
             )
 
         plt.tight_layout()
