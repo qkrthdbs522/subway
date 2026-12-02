@@ -1,14 +1,11 @@
 import datetime
-import os
-import dotenv
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 import requests
 import streamlit as st
 
-dotenv.load_dotenv()
-인증키 = os.getenv("seoulkey")
+인증키 = st.secrets["seoulkey"]
 
 plt.rcParams["font.family"] = "NanumGothic"
 plt.rcParams["axes.unicode_minus"] = False
