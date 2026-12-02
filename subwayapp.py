@@ -200,9 +200,19 @@ else:
         rows_time = data_time["CardSubwayTime"]["row"]
         df_time = pd.DataFrame(rows_time)
 
-        # CardSubwayTime의 역명 컬럼(SUB_STA_NM 또는 SBWY_STNS_NM 자동 호환)
-        station_col = "SUB_STA_NM" if "SUB_STA_NM" in df_time.columns else "SBWY_STNS_NM"
-        station_list = sorted(df_time[station_col].dropna().unique())
+        # 역명 컬럼 자동 탐색 (SUB_STA_NM, SBWY_STNS_NM, STTN 등 모두 자동 인식)
+        possible_cols = ["SUB_STA_NM", "SBWY_STNS_NM", "STTN", "STATN_NM"]
+        station_col = next((c for c in possible_cols if c in df_time.columns), None)
+        if station_col is None:
+            # 컬럼명 후보가 없으면 '서울역'이나 '강남'이 포함된 문자열 컬럼을 자동 선택
+            for c in df_time.columns:
+                if df_time[c].astype(str).str.contains("서울역|강남|홍대입구").any():
+                    station_col = c
+                    break
+        if station_col is None:
+            station_col = df_time.columns[2]
+
+        station_list = sorted(df_time[station_col].dropna().astype(str).unique())
         
         with st.sidebar:
             selected_station = st.selectbox("분석할 역명을 선택하세요", station_list)
@@ -210,13 +220,19 @@ else:
         st.markdown(f"### 🕒 사용 년월 : {use_ym[:4]}년 {use_ym[4:]}월 | 선택 역명 : {selected_station}")
         st.divider()
 
-        station_df = df_time[df_time[station_col] == selected_station].copy()
+        station_df = df_time[df_time[station_col].astype(str) == selected_station].copy()
 
-        # 오전 5시(05시) ~ 오후 11시(23시) 승하차 합산 계산 (API 컬럼명 양식 자동 호환)
+        # 오전 5시(05시) ~ 오후 11시(23시) 승하차 합산 계산 (모든 API 컬럼명 양식 자동 호환)
         hourly_totals = []
         for h in range(5, 24):
-            on_candidates = [f"HR_{h}_GET_ON_NOPE", f"HR_{h:02d}_GET_ON_TNOPE", f"HR_{h:02d}_GET_ON_NOPE"]
-            off_candidates = [f"HR_{h}_GET_OFF_NOPE", f"HR_{h:02d}_GET_OFF_TNOPE", f"HR_{h:02d}_GET_OFF_NOPE"]
+            on_candidates = [
+                f"HR_{h}_GET_ON_NOPE", f"HR_{h}_GET_ON_TNOPE",
+                f"HR_{h:02d}_GET_ON_NOPE", f"HR_{h:02d}_GET_ON_TNOPE"
+            ]
+            off_candidates = [
+                f"HR_{h}_GET_OFF_NOPE", f"HR_{h}_GET_OFF_TNOPE",
+                f"HR_{h:02d}_GET_OFF_NOPE", f"HR_{h:02d}_GET_OFF_TNOPE"
+            ]
 
             on_col = next((c for c in on_candidates if c in station_df.columns), None)
             off_col = next((c for c in off_candidates if c in station_df.columns), None)
